@@ -1,0 +1,6 @@
+<!-- Copy to Local.props (gitignored) to override machine-specific paths. -->
+<Project>
+  <PropertyGroup>
+    <Sts2Dir>$(HOME)/.local/share/Steam/steamapps/common/Slay the Spire 2</Sts2Dir>
+  </PropertyGroup>
+</Project>

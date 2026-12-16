@@ -1,0 +1,12 @@
+{
+  "id": "StsModStarter",
+  "name": "StS Mod Starter",
+  "author": "devan",
+  "description": "Minimal Slay the Spire 2 mod template. Logs a line on load.",
+  "version": "0.1.0",
+  "has_pck": false,
+  "has_dll": true,
+  "dependencies": [],
+  "affects_gameplay": false,
+  "min_game_version": "0.111.0"
+}

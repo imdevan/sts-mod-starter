@@ -1,0 +1,8 @@
+bin/
+obj/
+dist/
+decompiled/
+*.user
+.vs/
+.idea/
+Local.props
