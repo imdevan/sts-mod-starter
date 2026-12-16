@@ -8,40 +8,83 @@ Minimal template for **Slay the Spire 2** mods (Godot 4.5 + C# / .NET 9 + Harmon
 
 ## Requirements
 
+Works on **Windows, macOS and Linux**, against the **public or beta** branch.
+
 | Tool | How |
 |---|---|
-| .NET 9 SDK | `mise install` (pinned in `mise.toml`) |
-| just | `mise install` |
-| ilspycmd (optional, for `just decompile`) | `dotnet tool install -g ilspycmd --version 9.1.0.7988` |
+| .NET 9 SDK | `mise install` (pinned in `mise.toml`), or the installer from dot.net |
+| just (optional) | `mise install`, or `winget install Casey.Just` / `brew install just` |
+| ilspycmd (optional) | `dotnet tool install -g ilspycmd --version 9.1.0.7988` |
 | Slay the Spire 2 | Steam; mods enabled in the in-game settings |
 
-The game path defaults to `~/.local/share/Steam/steamapps/common/Slay the Spire 2`.
-Override it by copying `Local.props.example` to `Local.props` (and `STS2_DIR` for the justfile).
+Everything also works with plain `dotnet` if you don't use just (see the justfile for the commands).
+
+### Finding the game
+
+`build/Sts2.targets` locates the install automatically, in this order:
+
+1. `Sts2Dir` property: `Local.props` (copy `Local.props.example`) or `-p:Sts2Dir=...`
+2. `STS2_DIR` environment variable
+3. Every Steam library listed in `steamapps/libraryfolders.vdf` under the default Steam root:
+   - Windows: `%ProgramFiles(x86)%\Steam`
+   - macOS: `~/Library/Application Support/Steam`
+   - Linux: `~/.local/share/Steam`, `~/.steam/steam`, Flatpak, Snap
+
+`just info` prints what it found:
+
+| | Game DLLs | `mods/` folder (next to the executable) |
+|---|---|---|
+| Windows | `<game>\data_sts2_windows_*\` | `<game>\mods\` |
+| Linux | `<game>/data_sts2_linuxbsd_*/` | `<game>/mods/` |
+| macOS | `<game>/<App>.app/Contents/Resources/data_sts2_*/` | `<game>/<App>.app/Contents/MacOS/mods/` |
+
+Game log: `SlayTheSpire2/logs/godot.log` under `%APPDATA%` (Windows), `~/Library/Application Support` (macOS)
+or `~/.local/share` (Linux).
 
 ## Usage
 
 ```sh
-just rename MyMod   # once, right after copying the template
+just rename MyMod   # once, right after copying the template (rename.sh / rename.ps1)
+just info           # show detected game folder, version, mods folder
 just build          # -> dist/MyMod/{MyMod.dll, MyMod.json}
-just deploy         # build + copy into <game>/mods/MyMod/
+just deploy         # build + copy into the game's mods folder
 just run            # launch through Steam
 just logs           # tail the game log, filtered
 just decompile      # decompile sts2.dll into ./decompiled (gitignored) to read game code
 just undeploy       # remove from the game's mods folder
 ```
 
-After launch, check `~/.local/share/SlayTheSpire2/logs/godot.log` for:
+After launch the log should contain:
 
 ```
-[INFO] [StsModStarter] loaded; 1 method(s) patched.
+[INFO] [StsModStarter] loaded; 1 patch class(es) applied, 0 skipped.
 [INFO] [StsModStarter] added main menu button 'starter mod added'
 ```
 
+## Public vs beta branch
+
+Steam installs the branch you pick into the same folder, so you always compile against
+whichever one is installed (`just info` shows the version). To keep one DLL working on both:
+
+- **One DLL works on both.** The game redirects a mod's `sts2` reference to the installed
+  version, so a mod built on one version loads on another (seen: built on 0.111, ran on 0.115), as long as the
+  members it uses still exist.
+- **Patches are applied one class at a time** (`ModEntry`). If an update renames a method
+  you patch, that patch is skipped with a warning and the rest of the mod still loads.
+- **Keep the code that touches the game in non-inlined helper methods wrapped in try/catch**
+  (see `MainMenuButtonPatch`). A missing member then throws inside your catch instead of
+  crashing the game screen you patched.
+- **Look nodes up by type when you can**, and fall back when a node name changes.
+- **Set `min_game_version` to the oldest version you support** (the public one). The game
+  refuses to load mods whose minimum is newer than the installed version.
+- **To test the other branch without switching,** copy its install somewhere and build with
+  `-p:Sts2Dir=<copy>`.
+
 ## How the game loads mods
 
-Learned from the decompiled `ModManager` (game v0.111.1):
+Learned from the decompiled `ModManager` (game v0.111–0.115):
 
-- Scans `<game>/mods/` (recursively) and Steam Workshop folders for `*.json` manifests.
+- Scans `mods/` next to the executable (recursively) and Steam Workshop folders for `*.json` manifests.
 - For a manifest with `"id": "X"`, it loads `X.dll` (if `has_dll`) and `X.pck` (if `has_pck`)
   **from the same folder**. File names must match the id.
 - If a class has `[ModInitializer("Method")]`, that static method is called. Otherwise the
@@ -55,12 +98,13 @@ Learned from the decompiled `ModManager` (game v0.111.1):
 ## Layout
 
 ```
-StsModStarter.csproj   ModId, game references (not copied), stage/deploy targets
-StsModStarter.json     mod manifest (copied next to the DLL)
-Directory.Build.props  Sts2Dir / Sts2DataDir / Sts2ModsDir defaults
-src/ModEntry.cs        [ModInitializer] entry point, Harmony.PatchAll
-src/Patches/           example Harmony patch: inert "starter mod added" main menu button
-scripts/rename.sh      renames the ModId everywhere
+StsModStarter.csproj     ModId and compiler settings
+StsModStarter.json       mod manifest (copied next to the DLL)
+build/Sts2.targets       locates the game, adds references, stage/deploy/undeploy/decompile/info
+Directory.Build.*        imports Local.props and build/Sts2.targets
+src/ModEntry.cs          [ModInitializer] entry point, per-class Harmony patching
+src/Patches/             example patch: inert "starter mod added" main menu button
+scripts/rename.{sh,ps1}  renames the ModId everywhere
 ```
 
 ## Assets / .pck

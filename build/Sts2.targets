@@ -1,0 +1,179 @@
+<Project>
+  <!--
+    Finds the Slay the Spire 2 install on Windows, macOS or Linux and wires up:
+      - references to the game's sts2 / GodotSharp / 0Harmony assemblies (compile only)
+      - staging into dist/<ModId>/ and deploying into the game's mods/ folder
+      - Undeploy, Decompile and Sts2Info targets
+
+    Resolution order for the game folder:
+      1. Sts2Dir property (Local.props or -p:Sts2Dir=...)
+      2. STS2_DIR environment variable
+      3. Every Steam library listed in libraryfolders.vdf under the platform's default Steam roots
+
+    Beta and public branches install into the same folder (Steam swaps files in place), so
+    whichever branch is installed is the one you compile against.
+  -->
+
+  <UsingTask TaskName="LocateSts2" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <GameDirHint ParameterType="System.String" />
+      <GameDir ParameterType="System.String" Output="true" />
+      <DataDir ParameterType="System.String" Output="true" />
+      <ModsDir ParameterType="System.String" Output="true" />
+      <GameVersion ParameterType="System.String" Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.Collections.Generic" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Linq" />
+      <Using Namespace="System.Runtime.InteropServices" />
+      <Using Namespace="System.Text.RegularExpressions" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+const string GameFolder = "Slay the Spire 2";
+string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+bool isWin = RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+bool isMac = RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
+
+var candidates = new List<string>();
+if (!string.IsNullOrWhiteSpace(GameDirHint))
+{
+    candidates.Add(GameDirHint);
+}
+else
+{
+    var steamRoots = new List<string>();
+    if (isWin)
+    {
+        foreach (var pf in new[] { "ProgramFiles(x86)", "ProgramFiles" })
+        {
+            var p = Environment.GetEnvironmentVariable(pf);
+            if (!string.IsNullOrEmpty(p)) steamRoots.Add(Path.Combine(p, "Steam"));
+        }
+    }
+    else if (isMac)
+    {
+        steamRoots.Add(Path.Combine(home, "Library", "Application Support", "Steam"));
+    }
+    else
+    {
+        steamRoots.Add(Path.Combine(home, ".local", "share", "Steam"));
+        steamRoots.Add(Path.Combine(home, ".steam", "steam"));
+        steamRoots.Add(Path.Combine(home, ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam"));
+        steamRoots.Add(Path.Combine(home, "snap", "steam", "common", ".local", "share", "Steam"));
+    }
+
+    var libraries = new List<string>();
+    foreach (var root in steamRoots.Where(Directory.Exists))
+    {
+        libraries.Add(root);
+        var vdf = Path.Combine(root, "steamapps", "libraryfolders.vdf");
+        if (!File.Exists(vdf)) continue;
+        foreach (Match m in Regex.Matches(File.ReadAllText(vdf), "\"path\"\\s+\"([^\"]+)\""))
+            libraries.Add(m.Groups[1].Value.Replace("\\\\", "\\"));
+    }
+    candidates.AddRange(libraries.Select(l => Path.Combine(l, "steamapps", "common", GameFolder)));
+}
+
+foreach (var dir in candidates.Select(Path.GetFullPath).Distinct())
+{
+    if (!Directory.Exists(dir)) continue;
+
+    // Windows/Linux: <game>/data_sts2_<platform>/sts2.dll, mods/ next to the executable.
+    // macOS:         <game>/<App>.app/Contents/Resources/data_sts2_<platform>/sts2.dll,
+    //                mods/ next to the executable in <App>.app/Contents/MacOS.
+    var searchRoots = new List<string> { dir };
+    searchRoots.AddRange(Directory.GetDirectories(dir, "*.app").Select(a => Path.Combine(a, "Contents", "Resources")));
+
+    string data = searchRoots.Where(Directory.Exists)
+        .SelectMany(r => Directory.GetDirectories(r, "data_sts2_*"))
+        .FirstOrDefault(d => File.Exists(Path.Combine(d, "sts2.dll")));
+    if (data == null) continue;
+
+    string contents = Path.GetDirectoryName(Path.GetDirectoryName(data));
+    bool inAppBundle = Path.GetFileName(Path.GetDirectoryName(data)) == "Resources"
+                       && Path.GetFileName(contents) == "Contents"
+                       && Path.GetDirectoryName(contents).EndsWith(".app", StringComparison.Ordinal);
+    string exeDir = inAppBundle ? Path.Combine(contents, "MacOS") : dir;
+
+    GameDir = dir;
+    DataDir = data;
+    ModsDir = Path.Combine(exeDir, "mods");
+
+    foreach (var info in new[] { dir, exeDir, Path.GetDirectoryName(data) }.Select(d => Path.Combine(d, "release_info.json")))
+    {
+        if (!File.Exists(info)) continue;
+        var m = Regex.Match(File.ReadAllText(info), "\"version\"\\s*:\\s*\"v?([^\"]+)\"");
+        if (m.Success) { GameVersion = m.Groups[1].Value; break; }
+    }
+    break;
+}
+
+if (GameDir == null)
+    Log.LogError("Slay the Spire 2 not found. Looked in:\n  " + string.Join("\n  ", candidates) +
+             "\nSet Sts2Dir in Local.props (see Local.props.example) or the STS2_DIR environment variable.");
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="LocateSts2">
+    <PropertyGroup>
+      <_Sts2DirHint>$(Sts2Dir)</_Sts2DirHint>
+      <_Sts2DirHint Condition="'$(_Sts2DirHint)' == ''">$(STS2_DIR)</_Sts2DirHint>
+    </PropertyGroup>
+    <LocateSts2 GameDirHint="$(_Sts2DirHint)">
+      <Output TaskParameter="GameDir" PropertyName="Sts2Dir" />
+      <Output TaskParameter="DataDir" PropertyName="Sts2DataDir" />
+      <Output TaskParameter="ModsDir" PropertyName="Sts2ModsDir" />
+      <Output TaskParameter="GameVersion" PropertyName="Sts2GameVersion" />
+    </LocateSts2>
+    <PropertyGroup><Sts2GameVersion Condition="'$(Sts2GameVersion)' == ''">(unknown version)</Sts2GameVersion></PropertyGroup>
+  </Target>
+
+  <!-- Game assemblies: compile against them, never ship them. -->
+  <Target Name="AddSts2References" DependsOnTargets="LocateSts2" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Include="sts2" HintPath="$(Sts2DataDir)/sts2.dll" Private="false" />
+      <Reference Include="GodotSharp" HintPath="$(Sts2DataDir)/GodotSharp.dll" Private="false" />
+      <Reference Include="0Harmony" HintPath="$(Sts2DataDir)/0Harmony.dll" Private="false" />
+    </ItemGroup>
+    <Message Importance="high" Text="Compiling against Slay the Spire 2 $(Sts2GameVersion) ($(Sts2DataDir))" />
+  </Target>
+
+  <!-- Stage the mod into dist/<ModId>/ after every build. -->
+  <Target Name="StageMod" AfterTargets="Build">
+    <PropertyGroup><ModStageDir>$(MSBuildProjectDirectory)/dist/$(ModId)</ModStageDir></PropertyGroup>
+    <ItemGroup>
+      <ModFiles Include="$(TargetPath);$(MSBuildProjectDirectory)/$(ModId).json" />
+      <ModFiles Include="$(MSBuildProjectDirectory)/$(ModId).pck" Condition="Exists('$(MSBuildProjectDirectory)/$(ModId).pck')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ModFiles)" DestinationFolder="$(ModStageDir)" SkipUnchangedFiles="true" />
+  </Target>
+
+  <!-- `dotnet build -p:Deploy=true` (or `just deploy`) installs into the game's mods folder. -->
+  <Target Name="DeployMod" AfterTargets="StageMod" DependsOnTargets="LocateSts2" Condition="'$(Deploy)' == 'true'">
+    <ItemGroup><StagedFiles Include="$(MSBuildProjectDirectory)/dist/$(ModId)/*" /></ItemGroup>
+    <Copy SourceFiles="@(StagedFiles)" DestinationFolder="$(Sts2ModsDir)/$(ModId)" />
+    <Message Importance="high" Text="Deployed $(ModId) -> $(Sts2ModsDir)/$(ModId)" />
+  </Target>
+
+  <Target Name="Undeploy" DependsOnTargets="LocateSts2">
+    <RemoveDir Directories="$(Sts2ModsDir)/$(ModId)" />
+    <Message Importance="high" Text="Removed $(Sts2ModsDir)/$(ModId)" />
+  </Target>
+
+  <!-- Decompile sts2.dll into ./decompiled (needs: dotnet tool install -g ilspycmd). -->
+  <Target Name="Decompile" DependsOnTargets="LocateSts2">
+    <PropertyGroup>
+      <_IlSpy>$([System.IO.Path]::Combine($([System.Environment]::GetFolderPath(SpecialFolder.UserProfile)), '.dotnet', 'tools', 'ilspycmd'))</_IlSpy>
+    </PropertyGroup>
+    <RemoveDir Directories="$(MSBuildProjectDirectory)/decompiled" />
+    <Exec Command="&quot;$(_IlSpy)&quot; -p -o &quot;$(MSBuildProjectDirectory)/decompiled&quot; &quot;$(Sts2DataDir)/sts2.dll&quot;"
+          EnvironmentVariables="DOTNET_ROLL_FORWARD=Major" />
+  </Target>
+
+  <Target Name="Sts2Info" DependsOnTargets="LocateSts2">
+    <Message Importance="high" Text="Game:    $(Sts2Dir)&#10;Version: $(Sts2GameVersion)&#10;Data:    $(Sts2DataDir)&#10;Mods:    $(Sts2ModsDir)" />
+  </Target>
+</Project>

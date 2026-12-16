@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Logging;
@@ -15,32 +16,38 @@ namespace StsModStarter.Patches;
 public static class MainMenuButtonPatch
 {
     private const string ButtonName = "StarterModButton";
-    private const string ButtonText = "Starter Mod Added";
+    private const string ButtonText = "starter mod added";
 
     [HarmonyPrefix]
     public static void Prefix(NMainMenu __instance)
     {
-        try
-        {
-            var container = __instance.GetNode<Control>("MainMenuTextButtons");
-            if (container.HasNode(ButtonName)) return;
+        // The real work is in a separate, non-inlined method so that if a game update
+        // changes a type or member it uses, the resulting load error happens inside this
+        // try/catch instead of breaking the main menu.
+        try { AddButton(__instance); }
+        catch (Exception e) { Log.Error($"[{ModEntry.Id}] failed to add main menu button: {e.GetBaseException().Message}"); }
+    }
 
-            // Clone an existing menu button for its look, but not its signal connections,
-            // so pressing it does nothing.
-            var template = container.GetNode<NMainMenuTextButton>("SettingsButton");
-            var flags = (int)(Node.DuplicateFlags.Groups | Node.DuplicateFlags.Scripts | Node.DuplicateFlags.UseInstantiation);
-            var button = (NMainMenuTextButton)template.Duplicate(flags);
-            button.Name = ButtonName;
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void AddButton(NMainMenu menu)
+    {
+        var container = menu.GetNode<Control>("MainMenuTextButtons");
+        if (container.HasNode(ButtonName)) return;
 
-            container.AddChild(button); // triggers the button's _Ready, which binds `label`
-            container.MoveChild(button, container.GetNode("QuitButton").GetIndex());
+        var buttons = container.GetChildren().OfType<NMainMenuTextButton>().ToList();
+        // Prefer Settings as the look-alike; fall back to any menu button if it gets renamed.
+        var template = buttons.FirstOrDefault(b => b.Name == "SettingsButton") ?? buttons.First();
 
-            if (button.label != null) button.label.Text = ButtonText;
-            Log.Info($"[{ModEntry.Id}] added main menu button '{ButtonText}'");
-        }
-        catch (Exception e)
-        {
-            Log.Error($"[{ModEntry.Id}] failed to add main menu button: {e}");
-        }
+        // Clone for the look, but not the signal connections, so pressing it does nothing.
+        var flags = (int)(Node.DuplicateFlags.Groups | Node.DuplicateFlags.Scripts | Node.DuplicateFlags.UseInstantiation);
+        var button = (NMainMenuTextButton)template.Duplicate(flags);
+        button.Name = ButtonName;
+
+        container.AddChild(button); // triggers the button's _Ready, which binds `label`
+        var quit = buttons.FirstOrDefault(b => b.Name == "QuitButton");
+        if (quit != null) container.MoveChild(button, quit.GetIndex());
+
+        if (button.label != null) button.label.Text = ButtonText;
+        Log.Info($"[{ModEntry.Id}] added main menu button '{ButtonText}'");
     }
 }

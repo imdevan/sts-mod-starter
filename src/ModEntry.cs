@@ -17,7 +17,23 @@ public static class ModEntry
     public static void Initialize()
     {
         var harmony = new Harmony($"mods.{Id}");
-        harmony.PatchAll(typeof(ModEntry).Assembly);
-        Log.Info($"[{Id}] loaded; {harmony.GetPatchedMethods().Count()} method(s) patched.");
+        int ok = 0, failed = 0;
+
+        // Like Harmony.PatchAll, but one class at a time: if a game update (e.g. the beta
+        // branch) renames or removes a patched method, only that patch is skipped.
+        foreach (var type in AccessTools.GetTypesFromAssembly(typeof(ModEntry).Assembly))
+        {
+            try
+            {
+                if (harmony.CreateClassProcessor(type).Patch() is { Count: > 0 }) ok++;
+            }
+            catch (Exception e)
+            {
+                failed++;
+                Log.Warn($"[{Id}] patch {type.FullName} skipped (incompatible game version?): {e.GetBaseException().Message}");
+            }
+        }
+
+        Log.Info($"[{Id}] loaded; {ok} patch class(es) applied, {failed} skipped.");
     }
 }

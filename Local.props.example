@@ -1,6 +1,13 @@
-<!-- Copy to Local.props (gitignored) to override machine-specific paths. -->
+<!--
+  Copy to Local.props (gitignored) only if the game is not auto-detected,
+  e.g. a non-Steam copy, or a second copy of the other branch (beta/public).
+  The STS2_DIR environment variable works too.
+-->
 <Project>
   <PropertyGroup>
-    <Sts2Dir>$(HOME)/.local/share/Steam/steamapps/common/Slay the Spire 2</Sts2Dir>
+    <!-- Windows: C:\Program Files (x86)\Steam\steamapps\common\Slay the Spire 2 -->
+    <!-- macOS:   $(HOME)/Library/Application Support/Steam/steamapps/common/Slay the Spire 2 -->
+    <!-- Linux:   $(HOME)/.local/share/Steam/steamapps/common/Slay the Spire 2 -->
+    <Sts2Dir>/path/to/Slay the Spire 2</Sts2Dir>
   </PropertyGroup>
 </Project>

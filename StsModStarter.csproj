@@ -17,37 +17,10 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);decompiled/**;dist/**</DefaultItemExcludes>
   </PropertyGroup>
 
-  <!-- Game assemblies: compile against them, never ship them. -->
-  <ItemGroup>
-    <Reference Include="sts2"><HintPath>$(Sts2DataDir)/sts2.dll</HintPath><Private>false</Private></Reference>
-    <Reference Include="GodotSharp"><HintPath>$(Sts2DataDir)/GodotSharp.dll</HintPath><Private>false</Private></Reference>
-    <Reference Include="0Harmony"><HintPath>$(Sts2DataDir)/0Harmony.dll</HintPath><Private>false</Private></Reference>
-  </ItemGroup>
-
   <ItemGroup>
     <None Include="$(ModId).json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
-  <Target Name="CheckGameDir" BeforeTargets="ResolveAssemblyReferences">
-    <Error Condition="!Exists('$(Sts2DataDir)/sts2.dll')"
-           Text="sts2.dll not found in '$(Sts2DataDir)'. Set Sts2Dir in Local.props (see Local.props.example)." />
-  </Target>
-
-  <!-- Stage the mod into dist/<ModId>/ after every build. -->
-  <Target Name="StageMod" AfterTargets="Build">
-    <PropertyGroup><ModStageDir>$(MSBuildProjectDirectory)/dist/$(ModId)</ModStageDir></PropertyGroup>
-    <ItemGroup>
-      <ModFiles Include="$(TargetPath);$(MSBuildProjectDirectory)/$(ModId).json" />
-      <ModFiles Include="$(MSBuildProjectDirectory)/$(ModId).pck" Condition="Exists('$(MSBuildProjectDirectory)/$(ModId).pck')" />
-    </ItemGroup>
-    <Copy SourceFiles="@(ModFiles)" DestinationFolder="$(ModStageDir)" SkipUnchangedFiles="true" />
-  </Target>
-
-  <!-- `dotnet build -p:Deploy=true` (or `just deploy`) installs into the game's mods folder. -->
-  <Target Name="DeployMod" AfterTargets="StageMod" Condition="'$(Deploy)' == 'true'">
-    <ItemGroup><StagedFiles Include="$(MSBuildProjectDirectory)/dist/$(ModId)/*" /></ItemGroup>
-    <Copy SourceFiles="@(StagedFiles)" DestinationFolder="$(Sts2ModsDir)/$(ModId)" />
-    <Message Importance="high" Text="Deployed $(ModId) -> $(Sts2ModsDir)/$(ModId)" />
-  </Target>
+  <!-- Game references, staging and deploy live in build/Sts2.targets. -->
 
 </Project>

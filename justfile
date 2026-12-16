@@ -1,9 +1,11 @@
-set dotenv-load := false
+# Works on Linux, macOS and Windows. Paths to the game are resolved by MSBuild
+# (build/Sts2.targets); the recipes here only add OS-specific launch/log helpers.
 
-game_dir := env("STS2_DIR", env("HOME") / ".local/share/Steam/steamapps/common/Slay the Spire 2")
-data_dir := game_dir / "data_sts2_linuxbsd_x86_64"
-mod_id   := `sed -n 's:.*<ModId>\(.*\)</ModId>.*:\1:p' *.csproj | head -1`
-log_file := env("HOME") / ".local/share/SlayTheSpire2/logs/godot.log"
+set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
+
+mod_id   := "StsModStarter"
+steam_id := "2868840"
+log_file := data_directory() / "SlayTheSpire2" / "logs" / "godot.log"
 
 default:
     @just --list
@@ -18,26 +20,50 @@ deploy:
 
 # Remove the mod from the game's mods/ folder
 undeploy:
-    rm -rf "{{game_dir}}/mods/{{mod_id}}"
+    dotnet msbuild -t:Undeploy -nologo -v:m
+
+# Show detected game folder, version, and mods folder
+info:
+    dotnet msbuild -t:Sts2Info -nologo -v:m
+
+# Decompile the game into ./decompiled for browsing (needs ilspycmd)
+decompile:
+    dotnet msbuild -t:Decompile -nologo -v:m
 
 # Launch the game through Steam
+[linux]
 run:
-    xdg-open steam://rungameid/2868840 >/dev/null 2>&1 &
+    xdg-open steam://rungameid/{{steam_id}} >/dev/null 2>&1 &
+
+[macos]
+run:
+    open steam://rungameid/{{steam_id}}
+
+[windows]
+run:
+    Start-Process steam://rungameid/{{steam_id}}
 
 # Deploy, then launch
 dev: deploy run
 
 # Follow the game log, filtered to this mod and mod-loader lines
+[unix]
 logs:
     tail -n 200 -F "{{log_file}}" | grep --line-buffered -iE "{{mod_id}}|mod|harmony|exception"
 
-# Decompile the game into ./decompiled for browsing (needs ilspycmd)
-decompile:
-    DOTNET_ROLL_FORWARD=Major "${HOME}/.dotnet/tools/ilspycmd" -p -o decompiled "{{data_dir}}/sts2.dll"
+[windows]
+logs:
+    Get-Content -Wait -Tail 200 "{{log_file}}" | Select-String -Pattern "{{mod_id}}|mod|harmony|exception"
 
 # Rename this template: just rename MyMod
+[unix]
 rename new_id:
     ./scripts/rename.sh "{{new_id}}"
 
+[windows]
+rename new_id:
+    ./scripts/rename.ps1 "{{new_id}}"
+
 clean:
-    rm -rf bin obj dist
+    dotnet clean -nologo -v:q
+    {{ if os_family() == "windows" { "Remove-Item -Recurse -Force -ErrorAction SilentlyContinue bin, obj, dist" } else { "rm -rf bin obj dist" } }}

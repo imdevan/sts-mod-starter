@@ -1,11 +1,4 @@
 <Project>
   <!-- Machine-specific overrides (gitignored). See Local.props.example. -->
   <Import Project="Local.props" Condition="Exists('$(MSBuildThisFileDirectory)Local.props')" />
-
-  <PropertyGroup>
-    <!-- Default Steam install location on Linux. -->
-    <Sts2Dir Condition="'$(Sts2Dir)' == ''">$(HOME)/.local/share/Steam/steamapps/common/Slay the Spire 2</Sts2Dir>
-    <Sts2DataDir Condition="'$(Sts2DataDir)' == ''">$(Sts2Dir)/data_sts2_linuxbsd_x86_64</Sts2DataDir>
-    <Sts2ModsDir Condition="'$(Sts2ModsDir)' == ''">$(Sts2Dir)/mods</Sts2ModsDir>
-  </PropertyGroup>
 </Project>
