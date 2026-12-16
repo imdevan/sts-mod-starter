@@ -16,7 +16,7 @@ namespace StsModStarter.Patches;
 public static class MainMenuButtonPatch
 {
     private const string ButtonName = "StarterModButton";
-    private const string ButtonText = "starter mod added";
+    private const string ButtonText = "Starter Mod Added";
 
     [HarmonyPrefix]
     public static void Prefix(NMainMenu __instance)

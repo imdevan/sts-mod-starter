@@ -58,7 +58,7 @@ After launch the log should contain:
 
 ```
 [INFO] [StsModStarter] loaded; 1 patch class(es) applied, 0 skipped.
-[INFO] [StsModStarter] added main menu button 'starter mod added'
+[INFO] [StsModStarter] added main menu button 'Starter Mod Added'
 ```
 
 ## Public vs beta branch
@@ -103,7 +103,7 @@ StsModStarter.json       mod manifest (copied next to the DLL)
 build/Sts2.targets       locates the game, adds references, stage/deploy/undeploy/decompile/info
 Directory.Build.*        imports Local.props and build/Sts2.targets
 src/ModEntry.cs          [ModInitializer] entry point, per-class Harmony patching
-src/Patches/             example patch: inert "starter mod added" main menu button
+src/Patches/             example patch: inert "Starter Mod Added" main menu button
 scripts/rename.{sh,ps1}  renames the ModId everywhere
 ```
 
