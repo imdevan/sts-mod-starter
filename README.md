@@ -34,7 +34,7 @@ After launch, check `~/.local/share/SlayTheSpire2/logs/godot.log` for:
 
 ```
 [INFO] [StsModStarter] loaded; 1 method(s) patched.
-[INFO] [StsModStarter] main menu ready
+[INFO] [StsModStarter] added main menu button 'starter mod added'
 ```
 
 ## How the game loads mods
@@ -59,7 +59,7 @@ StsModStarter.csproj   ModId, game references (not copied), stage/deploy targets
 StsModStarter.json     mod manifest (copied next to the DLL)
 Directory.Build.props  Sts2Dir / Sts2DataDir / Sts2ModsDir defaults
 src/ModEntry.cs        [ModInitializer] entry point, Harmony.PatchAll
-src/Patches/           example Harmony patch (NMainMenu._Ready postfix)
+src/Patches/           example Harmony patch: inert "starter mod added" main menu button
 scripts/rename.sh      renames the ModId everywhere
 ```
 
